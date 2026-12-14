@@ -1,5 +1,3 @@
-src/Ledger.Api/Storage/ILedgerStore.cs
-
 using Ledger.Api.Domain;
 
 namespace Ledger.Api.Storage;
