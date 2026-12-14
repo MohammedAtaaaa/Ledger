@@ -1,5 +1,3 @@
-١. src/Ledger.Api/Services/TransferResult.cs
-
 using Ledger.Api.Domain;
 
 namespace Ledger.Api.Services;
