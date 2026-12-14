@@ -11,4 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test
-        run: dotnet test --verbosity normal
+        run: dotnet test tests/Ledger.Tests/Ledger.Tests.csproj --verbosity normal
+
