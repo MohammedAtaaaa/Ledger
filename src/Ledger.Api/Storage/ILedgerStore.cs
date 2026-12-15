@@ -2,6 +2,21 @@ using Ledger.Api.Domain;
 
 namespace Ledger.Api.Storage;
 
+public enum CommitOutcome
+{
+    Committed,
+    InsufficientFunds
+}
+
+public readonly record struct CommitResult(CommitOutcome Outcome)
+{
+    public bool Committed => Outcome == CommitOutcome.Committed;
+
+    public static CommitResult Ok => new(CommitOutcome.Committed);
+
+    public static CommitResult Insufficient => new(CommitOutcome.InsufficientFunds);
+}
+
 public interface ILedgerStore
 {
     Account Treasury { get; }
@@ -12,4 +27,5 @@ public interface ILedgerStore
     decimal BalanceOf(Guid accountId);
     IReadOnlyList<Entry> EntriesFor(Guid transferId);
     void Commit(Transfer transfer, Entry debit, Entry credit);
+    CommitResult TryCommitTransfer(Transfer transfer, Entry debit, Entry credit);
 }
