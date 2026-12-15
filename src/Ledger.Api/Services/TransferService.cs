@@ -31,9 +31,6 @@ public sealed class TransferService
         if (_store.FindAccount(fromAccountId) is null || _store.FindAccount(toAccountId) is null)
             return TransferResult.Fail(TransferError.AccountNotFound);
 
-        if (_store.BalanceOf(fromAccountId) < amount)
-            return TransferResult.Fail(TransferError.InsufficientFunds);
-
         var transfer = new Transfer
         {
             FromAccountId = fromAccountId,
@@ -56,7 +53,10 @@ public sealed class TransferService
             Amount = amount
         };
 
-        _store.Commit(transfer, debit, credit);
+        var commit = _store.TryCommitTransfer(transfer, debit, credit);
+
+        if (!commit.Committed)
+            return TransferResult.Fail(TransferError.InsufficientFunds);
 
         return TransferResult.Ok(transfer, duplicate: false);
     }
