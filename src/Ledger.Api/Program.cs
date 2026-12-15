@@ -4,7 +4,16 @@ using Ledger.Api.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<ILedgerStore, InMemoryLedgerStore>();
+var connectionString = builder.Configuration.GetConnectionString("Ledger");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    builder.Services.AddSingleton<ILedgerStore, InMemoryLedgerStore>();
+}
+else
+{
+    builder.Services.AddSingleton<ILedgerStore>(_ => new PostgresLedgerStore(connectionString));
+}
 builder.Services.AddSingleton<TransferService>();
 builder.Services.AddSingleton<DepositService>();
 
