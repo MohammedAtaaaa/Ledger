@@ -70,5 +70,17 @@ public sealed class InMemoryLedgerStore : ILedgerStore
             _entries.Add(debit);
             _entries.Add(credit);
         }
+    public CommitResult TryCommitTransfer(Transfer transfer, Entry debit, Entry credit)
+    {
+        lock (_gate)
+        {
+            var balance = _entries.Where(e => e.AccountId == debit.AccountId).Sum(e => e.Amount);
+
+            if (balance + debit.Amount < 0m)
+                return CommitResult.Insufficient;
+
+            Commit(transfer, debit, credit);
+            return CommitResult.Ok;
+        }
     }
 }
