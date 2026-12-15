@@ -39,8 +39,17 @@ dotnet test
 
 16 tests covering the invariants above, including that 50 transfers in a row leave the total across both accounts unchanged.
 
+## Storage
+
+The service runs on either store behind `ILedgerStore`: an in-memory one for tests, and Postgres when a `Ledger` connection string is configured.
+
+```
+ConnectionStrings__Ledger="Host=localhost;Port=5432;Username=postgres;Password=...;Database=ledger" dotnet run --project src/Ledger.Api
+```
+
+The Postgres store locks the two account rows with `SELECT ... FOR UPDATE`, in a fixed order, before it reads the balance, so the check and the write are one step. Two concurrent transfers cannot both pass the check, and taking the locks in the same order every time means two transfers between the same accounts cannot deadlock.
+
 ## What is next
 
-- Swap the in-memory store for Postgres behind the same `ILedgerStore` interface, with the transfer and its two entries written in one transaction.
-- Row locks on the account being debited, so two concurrent transfers cannot both read the same balance.
-- A concurrency test that fires a hundred transfers at once and checks the total is still zero.
+- Run the test suite against Postgres in CI, not only against the in-memory store.
+- Remove the duplicated write path in the Postgres store: `Commit` and `TryCommitTransfer` insert the same rows.
