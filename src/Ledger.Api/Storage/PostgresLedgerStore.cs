@@ -200,6 +200,73 @@ public sealed class PostgresLedgerStore : ILedgerStore
 
         transaction.Commit();
     }
+    public CommitResult TryCommitTransfer(Transfer transfer, Entry debit, Entry credit)
+    {
+        if (debit.Amount + credit.Amount != 0m)
+            throw new InvalidOperationException("Entries must sum to zero.");
+
+        using var connection = _dataSource.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        foreach (var id in new[] { transfer.FromAccountId, transfer.ToAccountId }.OrderBy(x => x))
+        {
+            using var lockRow = connection.CreateCommand();
+            lockRow.Transaction = transaction;
+            lockRow.CommandText = "SELECT 1 FROM accounts WHERE id = @id FOR UPDATE";
+            lockRow.Parameters.AddWithValue("id", id);
+
+            if (lockRow.ExecuteScalar() is null)
+                throw new InvalidOperationException("Account not found.");
+        }
+
+        using (var balanceCommand = connection.CreateCommand())
+        {
+            balanceCommand.Transaction = transaction;
+            balanceCommand.CommandText =
+                "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE account_id = @id";
+            balanceCommand.Parameters.AddWithValue("id", debit.AccountId);
+
+            var balance = (decimal)balanceCommand.ExecuteScalar()!;
+            if (balance + debit.Amount < 0m)
+            {
+                transaction.Rollback();
+                return CommitResult.Insufficient;
+            }
+        }
+
+        using (var insert = connection.CreateCommand())
+        {
+            insert.Transaction = transaction;
+            insert.CommandText =
+                "INSERT INTO transfers (id, from_account_id, to_account_id, amount, idempotency_key, created_at) " +
+                "VALUES (@id, @from, @to, @amount, @key, @created_at)";
+            insert.Parameters.AddWithValue("id", transfer.Id);
+            insert.Parameters.AddWithValue("from", transfer.FromAccountId);
+            insert.Parameters.AddWithValue("to", transfer.ToAccountId);
+            insert.Parameters.AddWithValue("amount", transfer.Amount);
+            insert.Parameters.AddWithValue("key", transfer.IdempotencyKey);
+            insert.Parameters.AddWithValue("created_at", transfer.CreatedAt);
+            insert.ExecuteNonQuery();
+        }
+
+        foreach (var entry in new[] { debit, credit })
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText =
+                "INSERT INTO entries (id, transfer_id, account_id, amount, created_at) " +
+                "VALUES (@id, @transfer, @account, @amount, @created_at)";
+            insert.Parameters.AddWithValue("id", entry.Id);
+            insert.Parameters.AddWithValue("transfer", entry.TransferId);
+            insert.Parameters.AddWithValue("account", entry.AccountId);
+            insert.Parameters.AddWithValue("amount", entry.Amount);
+            insert.Parameters.AddWithValue("created_at", entry.CreatedAt);
+            insert.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return CommitResult.Ok;
+    }
 
     private static Account ReadAccount(NpgsqlDataReader reader) => new()
     {
