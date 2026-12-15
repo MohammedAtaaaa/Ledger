@@ -70,6 +70,8 @@ public sealed class InMemoryLedgerStore : ILedgerStore
             _entries.Add(debit);
             _entries.Add(credit);
         }
+    }
+
     public CommitResult TryCommitTransfer(Transfer transfer, Entry debit, Entry credit)
     {
         lock (_gate)
